@@ -127,6 +127,18 @@ section { padding-block:var(--gap-xl); }
 .ac-item:has(input:focus-visible) { outline:2px solid var(--em-teal-deep); outline-offset:2px; }
 .ac-gen { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; justify-content:center; margin:0 auto var(--gap-lg); max-width:46rem; }
 .ac-gen .cap { flex-basis:100%; text-align:center; }
+/* the two ways to write the report: the selected one is filled in */
+.pickr { font:inherit; position:relative; flex:1 1 16rem; min-height:64px; text-align:left; padding:.6rem 1rem .6rem 3rem; border:2px solid #c3cbd0; border-radius:14px;
+         background:#fff; color:var(--em-ink); cursor:pointer; display:grid; align-content:center; }
+.pickr b { font-size:.98rem; } .pickr span { font-size:.8rem; color:var(--em-body); }
+.pickr::before { content:""; position:absolute; left:1rem; top:50%; width:20px; height:20px; margin-top:-10px; border:2px solid #8a959b; border-radius:50%; }
+.pickr:hover:not(:disabled) { border-color:var(--em-teal-deep); } .pickr:focus-visible { outline:3px solid var(--em-teal); outline-offset:2px; }
+.pickr[aria-pressed=true] { background:var(--em-teal-deep); border-color:var(--em-teal-deep); color:#fff; } .pickr[aria-pressed=true] span { color:#e3f4f4; }
+.pickr[aria-pressed=true]::before { background:#fff; border-color:#fff; box-shadow:inset 0 0 0 5px var(--em-teal-deep); }
+.pickr:disabled { cursor:not-allowed; } .pickr:disabled:not([aria-pressed=true]) { opacity:.5; }
+.now { flex-basis:100%; text-align:center; font-weight:600; color:var(--em-teal-ink); min-height:1.5em; }
+.filters label[hidden] { display:none; }
+@media (max-width:1100px) { .steps .tx { display:none; } .steps .sb { justify-content:center; } }
 .ac-count { text-align:center; margin-top:var(--gap-lg); font-size:.9rem; color:var(--em-muted); }
 .ac-count b { color:var(--em-teal-deep); font-size:1.1rem; }
 .more { background:var(--em-panel); border-top:1px solid var(--em-line); }
@@ -496,8 +508,9 @@ footer .wrap { display:grid; gap:var(--gap-sm); }
       <p class="muted" id="ac-note">Step through what the data shows and what to do about it. Take forward the actions you want.</p>
     </div>
     <div class="ac-gen" id="ac-gen">
-      <button class="btn" type="button" id="gen-ai">Draft with Gemini</button>
-      <button class="btn ghost" type="button" id="gen-off">Offline template</button>
+      <button class="pickr" type="button" id="gen-ai" aria-pressed="false"><b>Draft with Gemini</b><span>AI writes it, then the citations get checked</span></button>
+      <button class="pickr" type="button" id="gen-off" aria-pressed="false"><b>Offline template</b><span>No AI, built straight from the numbers</span></button>
+      <p class="now" id="gen-now" role="status">Pick one to write the report.</p>
       <p class="cap muted" id="gen-note">Gemini receives statistics and censored written responses for the chosen audience. Nothing leaves this computer until you press it.</p>
     </div>
     <div id="deck"></div>
@@ -890,7 +903,7 @@ function syncChrome() {
   backBtn.disabled = cur === 0;
   nextBtn.disabled = !last && !canGo(cur + 1);
   nextBtn.hidden = last;
-  nextBtn.textContent = cur === 3 ? 'Complete →' : cur === 1 && !Live.dashboard ? 'Analyse the export →' : `Next: ${STEPS[cur + 1]} →`;
+  nextBtn.textContent = cur === 3 ? 'Complete →' : cur === 1 && !Live.dashboard ? 'Analyze the export →' : `Next: ${STEPS[cur + 1]} →`;
   pagerLabel.textContent = `Step ${cur + 1} of ${STEPS.length} · ${STEPS[cur]}`
     + (cur === 0 && !hasData() ? ' — upload a file to continue' : '');
 }
@@ -928,6 +941,7 @@ function renderFilters() {
   audSel.replaceChildren(...Object.entries(AUDIENCES).map(([k, a]) => option(k, a.label, k === SEL.audience)));
   countySel.replaceChildren(...d.counties.filter((c) => c.key === ALL || c.n !== 0).map((c) =>
     option(c.key, c.n == null ? `${c.label} (withheld)` : `${c.label} (${n0(c.n)})`, c.key === SEL.county, !c.available)));
+  countySel.closest('label').hidden = countySel.options.length < 3;   // one location: nothing to choose
 }
 function refresh() { renderFilters(); renderLive(); }
 audSel.addEventListener('change', () => Live.setAudience(audSel.value));
@@ -995,7 +1009,7 @@ document.getElementById('file').addEventListener('change', (e) => handleFile(e.t
 drop.addEventListener('drop', (e) => { e.preventDefault(); handleFile(e.dataTransfer.files[0]); });
 document.getElementById('usedemo').addEventListener('click', () => Live.chooseExisting());
 
-document.getElementById('lede').textContent = 'Figures for the dataset you chose. Use the bar below to change the audience or jurisdiction.';
+document.getElementById('lede').textContent = 'Figures for the dataset you chose. Use the bar below to filter them.';
 syncChrome();
 
 /* ============================================================
@@ -1306,7 +1320,7 @@ function summaryText() {
   L.push('Agreement before → after training:', ...m.knowledge.map(([i, a, b, g]) => `- ${i}: ${a} → ${b} (${g})`), '');
   L.push('## 2. Findings', ...m.findings.map((f, i) => `${i + 1}. ${f.title}`), '');
   L.push('## 3. Actions decided', ...(m.actions.length ? m.actions.map((r, i) => `${i + 1}. ${r.title}\n   What: ${plain(r.what)}\n   Owner: ${r.owner}\n   Measure: ${plain(r.measure)}`) : ['No actions selected.']), '');
-  L.push('## Limits', ...m.limits.map((x) => `- ${x}`));
+  L.push('## Keep in mind', ...PLAIN_LIMITS.map((x) => `- ${x}`), '', '### Technical notes', ...m.limits.map((x) => `- ${x}`));
   return L.join('\n');
 }
 function renderSummary() {
@@ -1329,7 +1343,8 @@ function renderSummary() {
   m.actions.forEach((r) => { const li = el('li'); li.append(el('b', null, r.title), el('br'), `Owner: ${r.owner} · Measure: ${plain(r.measure)}`); al.append(li); });
   sec(`3. Actions decided (${m.actions.length})`, m.actions.length ? al : el('p', 'note', 'No actions selected. Go back to Actions to choose some.'));
   const lm = el('ul'); m.limits.forEach((x) => lm.append(el('li', null, x)));
-  sec('Limits', lm);
+  const plainList = el('ul'); PLAIN_LIMITS.forEach((x) => plainList.append(el('li', null, x)));
+  sec('Keep in mind', plainList, el('p', 'note', 'Technical notes'), lm);
   document.getElementById('sm-note').textContent = m.scope + '. Scroll for the full report; export options are at the bottom.';
   document.getElementById('sm-mail').href = 'mailto:?subject=' + encodeURIComponent('988 training: combined report') + '&body=' + encodeURIComponent(summaryText());
   document.getElementById('sm-ok').textContent = '';

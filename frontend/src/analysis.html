@@ -147,8 +147,9 @@ function dkDumbbell(a, b, la, lb, delta, aria) {
     <line x1="${x(lo)}" x2="${x(hi)}" y1="${ya}" y2="${ya}" stroke="${up ? 'var(--em-green)' : 'var(--em-rose)'}" stroke-width="4" stroke-linecap="round"/>
     <circle cx="${x(a)}" cy="${ya}" r="8" fill="var(--em-chart-muted)" stroke="#fff" stroke-width="2"/>
     <circle cx="${x(b)}" cy="${ya}" r="8" fill="var(--em-teal-deep)" stroke="#fff" stroke-width="2"/>
-    <text class="v" x="${Math.min(Math.max(x(a), 50), 310)}" y="22" text-anchor="middle">${la} ${dkF(a)}%</text>
+    <text class="v" x="${Math.min(Math.max(x(a), 50), 310)}" y="${Math.abs(b - a) < 36 ? 8 : 22}" text-anchor="middle">${la} ${dkF(a)}%</text>
     <text class="v" x="${Math.min(Math.max(x(b), 50), 310)}" y="22" text-anchor="middle">${lb} ${dkF(b)}%</text>`);
+  s.setAttribute('viewBox', '0 -8 360 100');   // room for the "before" label to sit above a nearby "after"
   s.setAttribute('aria-label', aria);
   if (delta != null) s.insertAdjacentHTML('beforeend', `<text class="v" x="${x((a + b) / 2)}" y="62" text-anchor="middle" style="fill:var(--em-teal-ink)">${delta}</text>`);
   return s;
@@ -246,6 +247,12 @@ function dkCharts(rows) {
 }
 
 /* ---- the deck ---- */
+// What the numbers cannot show, in plain words. The report's own technical notes stay one click away.
+const PLAIN_LIMITS = [
+  'People rated what they knew before the training from memory, so the "before" scores may be a little off.',
+  'The results show what changed. They do not prove the training caused it.',
+  'Some people skipped questions, and groups under 10 people are hidden to protect privacy.',
+];
 let DK = { cards: [], i: 0, flipped: new Set() };
 function dkBuild() {
   const rep = (DATA.report || {}).report || DATA.report, ev = DK.map = Object.fromEntries(dkNorm(DATA.payload || {}).map((r) => [r.evidence_id, r]));
@@ -260,7 +267,7 @@ function dkBuild() {
   if (!cards.length) finds.forEach((f) => cards.push({ kind: 'Finding', title: f.text,
     finds: [], ids: f.evidence_ids || [], rows: dkEv(f.evidence_ids || [], ev) }));
   const lim = [].concat(rep.limitations || []);
-  if (cards.length && lim.length) cards.push({ kind: 'Limits', title: 'What this does not show', lim, ids: [], rows: [] });
+  if (cards.length && lim.length) cards.push({ kind: 'Keep in mind', title: 'What these results can’t tell you', lim, ids: [], rows: [] });
   return cards;
 }
 function dkRecs() {  // the existing RECS shape, from the report's recommendations
@@ -275,7 +282,12 @@ function dkFace(c) {
   (c.finds || []).slice(0, 1).forEach((t) => L.append(htmlEl('p', 'dk-find', `<span>The data</span>${esc(t)}`)));
   const B = el('div', 'dk-b');
   if (c.rec) { const dl = el('dl', 'dk-plan'); [['Owner', c.rec.staff_owner || c.rec.proposed_staff_owner], ['How we will know', c.rec.follow_up_measure]].forEach(([k, v]) => { const d = el('div'); d.append(el('dt', null, k), el('dd', null, v)); dl.append(d); }); B.append(dl); }
-  if (c.lim) { const ul = el('ul'); c.lim.forEach((t) => ul.append(el('li', null, t))); L.append(ul); }
+  if (c.lim) {
+    const list = (items) => { const ul = el('ul'); items.forEach((t) => ul.append(el('li', null, t))); return ul; };
+    const more = el('details', 'dk-how'); more.append(el('summary', null, 'Technical notes'), list(c.lim));
+    const done = el('button', 'dk-btn pri', 'See the final report →'); done.type = 'button'; done.onclick = () => go(4);
+    L.append(list(PLAIN_LIMITS), more, done);
+  }
   if (charts.length) { const box = el('div', 'dk-chart'); charts.forEach((ch) => { const f = el('figure'); f.append(ch.node, el('figcaption', null, ch.cap)); box.append(f); }); R.append(box);
   }
   const act = el('div', 'dk-act');
