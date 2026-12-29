@@ -84,7 +84,7 @@ test('imported filenames and model text are rendered literally', () => {
 });
 
 function liveContext() {
-  const nodes = Object.fromEntries(['gen-note','gen-ai','gen-off','explorer-frame'].map(x => [x, {textContent:'', disabled:false}]));
+  const nodes = Object.fromEntries(['gen-note','gen-now','gen-ai','gen-off','explorer-frame'].map(x => [x, {textContent:'', disabled:false, attrs:{}, setAttribute(k, v) { this.attrs[k] = v; }}]));
   const context = vm.createContext({window: {addEventListener() {}},
     document: {getElementById: id => nodes[id], querySelectorAll: () => []},
     SEL: {audience:'all'}, DATA: {}, setReport(...args) {context.reportArgs = args;},
@@ -112,4 +112,19 @@ test('a transient provider fallback retains an existing successful draft', async
   await pending;
   assert.equal(c.reportArgs, undefined);
   assert.match(nodes['gen-note'].textContent, /previous draft.*retained/);
+});
+
+test('the selected report type matches the report on screen', async () => {
+  const run = async (useLlm, mode) => {
+    const {context:c, live, nodes} = liveContext();
+    const pending = live.generate(useLlm);
+    c.respond({ok:true, json: async () => ({scope:'', report:{mode, censored_comment_count:0, fallback_reason:null}})});
+    await pending;
+    return [nodes['gen-ai'].attrs['aria-pressed'], nodes['gen-off'].attrs['aria-pressed'], nodes['gen-now'].textContent];
+  };
+  assert.deepEqual(await run(true, 'llm'), [true, false, 'Showing the Gemini draft']);
+  assert.deepEqual(await run(false, 'template'), [false, true, 'Showing the offline template']);
+  const fallback = await run(true, 'template');
+  assert.deepEqual(fallback.slice(0, 2), [false, true]);
+  assert.match(fallback[2], /offline template/);
 });
