@@ -4,6 +4,8 @@
 window.Live = (() => {
   const state = { active: false, file: null, dataset: null, dashboard: null, status: null, processing: false };
   const AUD = { all: 'All respondents', student: 'Students', adult: 'Known non-students' };
+  const PICK = 'Pick one to write the report.';
+  const SHOWING = { ai: 'Showing the Gemini draft', off: 'Showing the offline template' };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const $ = (id) => document.getElementById(id);
 
@@ -68,8 +70,14 @@ window.Live = (() => {
     if (!(state.dashboard.summaries[SEL.county] || {}).n) SEL.county = ALL;
     DATA.cube = { rows: state.dashboard.cube };
   }
+  /* Fills in the chosen way of writing the report: 'ai', 'off', or null before a choice. */
+  function mark(which, text) {
+    $('gen-ai').setAttribute('aria-pressed', which === 'ai'); $('gen-off').setAttribute('aria-pressed', which === 'off');
+    $('gen-now').textContent = text;
+  }
   function resetReport() {
     DATA.report = DATA.payload = undefined; RECS.length = 0; PICKED.clear(); renderActions();
+    state.shown = null; mark(null, PICK);
     $('gen-note').textContent = `Scope: ${AUD[SEL.audience]} across all surveyed locations. Gemini receives statistics and automatically censored written responses when requested; the county filter applies to Findings.`;
   }
   function show() { pzInit(); refresh(); }
@@ -103,6 +111,7 @@ window.Live = (() => {
     if (!state.dashboard) return;
     const dataset = state.dataset.dataset_id, key = state.dashboard.dataset_key, audience = AUD[SEL.audience];
     buttons.forEach((b) => { b.disabled = true; });
+    mark(useLlm ? 'ai' : 'off', useLlm ? 'Gemini is writing…' : 'Building the template…');
     note.textContent = useLlm ? 'Requesting a Gemini draft… temporary errors are retried up to three times.' : 'Building the offline template…';
     try {
       const envelope = await api('reports', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -113,13 +122,16 @@ window.Live = (() => {
       const previous = DATA.report?.report || DATA.report;
       if (useLlm && r.mode !== 'llm' && previous?.mode === 'llm') {
         note.textContent = `${r.fallback_reason || 'Gemini is temporarily unavailable.'} The previous draft for this dataset and audience is retained.`;
+        mark('ai', 'Gemini failed this time, so your earlier Gemini draft is still showing');
         return;
       }
       setReport(envelope, { ...state.dashboard.full_analysis, censored_comment_evidence: envelope.cited_comment_evidence || [] });
+      state.shown = r.mode === 'llm' ? 'ai' : 'off';
+      mark(state.shown, useLlm && state.shown === 'off' ? 'Gemini’s draft couldn’t be used, so this is the offline template' : SHOWING[state.shown]);
       note.textContent = `${envelope.scope} · ${r.censored_comment_count} automatically censored written responses · `
         + (r.mode === 'llm' ? `Gemini draft (${r.model}); staff review required.` : 'Offline template; staff review required.')
         + (r.fallback_reason ? ' ' + r.fallback_reason : '');
-    } catch (e) { if (state.dataset?.dataset_id === dataset && AUD[SEL.audience] === audience) note.textContent = e.message; }
+    } catch (e) { if (state.dataset?.dataset_id === dataset && AUD[SEL.audience] === audience) { note.textContent = e.message; mark(state.shown || null, state.shown ? SHOWING[state.shown] : PICK); } }
     finally { buttons[0].disabled = !state.status.ai_configured; buttons[1].disabled = false; }
   }
 

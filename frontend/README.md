@@ -7,8 +7,8 @@ A five-step page over the local API (`python -m everymind_web`, then http://127.
 | 1 Upload | Choose a raw `.xlsx`/`.csv` export, or an existing censored dataset. |
 | 2 Check | Rows, columns and the 20 expected headers (read in the browser); or the chosen dataset's facts. Next sends an upload to the server to be cleaned and censored. |
 | 3 Findings | A pie of all responses that splits by audience, county, language or quarter (hover for n, NPS, gain); headline tiles and knowledge cards for the chosen audience and county. |
-| 4 Actions | Draft a report with Gemini or the offline template; step through evidence and take actions forward. The county map and method notes sit in a collapsed section. |
-| 5 Summary | One combined report (statistics, findings, chosen actions, limits) with Save as PDF (print dialog), Download .md, Copy and Email. |
+| 4 Actions | Draft a report with Gemini or the offline template (the one on screen stays highlighted); step through evidence and take actions forward. The county map and method notes sit in a collapsed section. |
+| 5 Summary | One combined report (statistics, findings, chosen actions, plain-English limits and technical notes) with Save as PDF (print dialog), Download .md, Copy and Email. |
 
 ## Files
 
